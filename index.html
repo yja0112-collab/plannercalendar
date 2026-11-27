@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>플래너 수당 정산 달력</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E6F4D7; --surface:#FFFFFF; --ink:#1C2427; --muted:#5E6B5C; --line:#CFE0C0; --soft:#F2F9EA;
+  --s1:#2A55BF; --s2:#17806A; --s3:#AD710A; --warn:#B8392A; --today:#1C2427; --onink:#FFFFFF;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#131B13; --surface:#1B2123; --ink:#E6EAE8; --muted:#97A19F; --line:#2D3538; --soft:#161B1D;
+    --s1:#86A6F2; --s2:#5BC6A5; --s3:#E3AF4F; --warn:#F07D69; --today:#E6EAE8; --onink:#121617;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#131B13; --surface:#1B2123; --ink:#E6EAE8; --muted:#97A19F; --line:#2D3538; --soft:#161B1D;
+  --s1:#86A6F2; --s2:#5BC6A5; --s3:#E3AF4F; --warn:#F07D69; --today:#E6EAE8; --onink:#121617;
+  color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.wrap{max-width:860px;margin:0 auto;padding:16px 14px 40px}
+
+header h1{font-size:22px;font-weight:700;letter-spacing:-0.02em;margin:4px 0 12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs button{background:none;border:0;padding:10px 12px;font-weight:500;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+select,input[type=text],input[type=search]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px;width:100%}
+.stagechips{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:14px}
+.chip[aria-pressed="false"]{opacity:.45}
+.s1{--c:var(--s1)} .s2{--c:var(--s2)} .s3{--c:var(--s3)}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block;background:var(--c)}
+
+.monthbar{display:flex;align-items:center;gap:6px;margin:14px 0 8px}
+.monthbar h2{font-size:20px;font-weight:700;margin:0 auto 0 0;letter-spacing:-0.01em}
+.iconbtn{border:1px solid var(--line);background:var(--surface);border-radius:8px;min-width:40px;height:40px;padding:0 10px}
+
+.totals{display:flex;flex-wrap:wrap;gap:4px 18px;padding:10px 0 12px;font-size:14px;color:var(--muted);border-bottom:1px solid var(--line);margin-bottom:10px}
+.totals b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.dow{font-size:12px;color:var(--muted);text-align:center;padding:4px 0}
+.dow.sun{color:var(--warn)}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:8px;min-height:72px;padding:5px 4px;text-align:left;display:flex;flex-direction:column;gap:4px}
+.day.blank{background:transparent;border-color:transparent;cursor:default}
+.day .n{font-size:13px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.day.sun .n{color:var(--warn)}
+.day.today .n{background:var(--today);color:var(--onink);border-radius:5px;padding:3px 5px;align-self:flex-start}
+.cnt{margin-top:auto;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:2px 6px;align-self:flex-start}
+
+h3{font-size:16px;font-weight:700;margin:22px 0 8px}
+.hint{color:var(--muted);font-size:14px;margin:4px 0 10px}
+
+.wk{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.wk.cur{border-color:var(--ink)}
+.wkhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:11px 14px;background:var(--soft)}
+.wkhead b{font-size:15px}
+.wkmeta{font-size:13px;color:var(--muted)}
+.settlebtn:disabled{opacity:.45;cursor:not-allowed}
+.prow{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line)}
+.prow .grow{flex:1;min-width:0}
+.prow .sub{font-size:13px;color:var(--muted)}
+.prow .acts{display:flex;align-items:center;gap:4px}
+.tag{font-size:13px;font-weight:600;border-radius:999px;padding:6px 12px;white-space:nowrap}
+.tag.done{background:var(--s2);color:var(--onink)}
+.tag.wait{color:var(--muted);border:1px solid var(--line)}
+.tag.pend{color:var(--warn);border:1.5px solid var(--warn)}
+.settlebtn{background:var(--ink);color:var(--onink);border:0;border-radius:999px;padding:8px 14px;font-weight:600;font-size:13px;white-space:nowrap}
+.undo{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;padding:4px}
+.empty{padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:14px}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row > *{flex:1 1 140px}
+.primary{background:var(--ink);color:var(--onink);border:0;border-radius:8px;min-height:42px;padding:0 16px;font-weight:600;flex:0 0 auto}
+.list{list-style:none;margin:10px 0 0;padding:0}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.list li .grow{flex:1;min-width:0}
+.list .sub{color:var(--muted);font-size:13px}
+.del{background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--muted)}
+.linkbtn{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:500;text-align:left}
+
+.backdrop{position:fixed;inset:0;background:rgba(10,14,15,.45);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--surface);border-radius:16px 16px 0 0;max-height:88vh;overflow:auto;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));max-width:620px;margin:0 auto;box-shadow:0 -8px 30px rgba(0,0,0,.18)}
+.sheet h2{font-size:19px;margin:0}
+.sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.entry{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.badge{font-size:12px;font-weight:600;color:var(--c);border:1.5px solid var(--c);border-radius:6px;padding:2px 7px}
+.entry .who{font-weight:600}
+.entry .meta{grid-column:2/3;color:var(--muted);font-size:13px}
+.entry .tools{grid-column:3/4;justify-self:end}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{flex:1 1 0;min-width:90px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px solid var(--line);border-radius:8px;min-height:42px;font-size:14px}
+.seg input:checked + span{border-color:var(--c);color:var(--c);font-weight:600}
+.seg input:focus-visible + span{outline:2px solid var(--s1);outline-offset:2px}
+form .field{margin-top:10px;display:block}
+form .field > span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.status{font-size:13px;color:var(--muted);margin:6px 0 0}
+.status.err{color:var(--warn)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--onink);padding:10px 16px;border-radius:999px;font-size:14px;z-index:50}
+.askback{position:fixed;inset:0;background:rgba(10,14,15,.5);z-index:40}
+.ask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(92vw,380px);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.ask p{margin:0 0 16px;white-space:pre-line;font-size:15px}
+.askbtns{display:flex;gap:8px;justify-content:flex-end}
+.askbtns .iconbtn{padding:0 16px}
+.ask.danger #askYes{background:var(--warn)}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.check input{width:20px;height:20px;margin:0;accent-color:var(--s2)}
+.rpt{margin-left:6px;font-size:12px;border-radius:6px;padding:2px 8px;border:1px dashed var(--line);background:transparent;color:var(--muted)}
+.rpt.on{border:1px solid var(--s2);color:var(--s2);font-weight:600}
+.items{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.item{display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:3px 8px;background:var(--soft)}
+.idate{color:var(--muted);font-variant-numeric:tabular-nums}
+.item .badge{font-size:11px;padding:1px 5px}
+.scroller{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:600;font-size:13px;color:var(--muted);background:var(--soft)}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+tr.total td{font-weight:700;background:var(--soft)}
+.field{display:block;margin-top:10px}
+.field > span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+input[type=date]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px;width:100%}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.quick button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px}
+.quick button[aria-pressed="true"]{background:var(--ink);color:var(--onink);border-color:var(--ink)}
+.statrange{font-size:14px;color:var(--muted);margin:14px 0 0}
+.statsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--c,var(--ink));border-radius:10px;padding:12px}
+.stat span{display:block;font-size:13px;color:var(--muted)}
+.stat b{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.checks{display:flex;gap:8px;flex-wrap:wrap}
+.checks .check{flex:1 1 200px}
+.rpt:disabled{cursor:default;opacity:.75}
+[hidden]{display:none !important}
+@media (min-width:640px){
+  .filters{grid-template-columns:1fr 1fr 2fr}
+  .stagechips{grid-column:auto;align-items:center}
+  .day{min-height:92px;padding:7px 6px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>플래너 수당 정산 달력</h1>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="cal" aria-selected="true">달력</button>
+      <button role="tab" data-tab="sum" aria-selected="false">정산 현황</button>
+      <button role="tab" data-tab="stat" aria-selected="false">정산 통계</button>
+      <button role="tab" data-tab="admin" aria-selected="false">플래너 추가</button>
+    </div>
+  </header>
+
+  <section class="filters" id="filters" aria-label="필터">
+    <select id="fPlanner" aria-label="플래너"></select>
+    <input type="search" id="fQuery" placeholder="고객 이름 검색" aria-label="고객 이름 검색" autocomplete="off">
+    <div class="stagechips" id="fStages"></div>
+  </section>
+  <p class="status" id="status"></p>
+
+  <div class="monthbar" id="monthbar">
+    <h2 id="monthLabel"></h2>
+    <button class="iconbtn" data-act="prev" aria-label="이전 달">‹</button>
+    <button class="iconbtn" data-act="today">오늘</button>
+    <button class="iconbtn" data-act="next" aria-label="다음 달">›</button>
+  </div>
+
+  <section id="view-cal">
+    <div class="totals" id="totals"></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="view-sum" hidden>
+    <p class="hint" id="sumHint"></p>
+    <div id="weeks"></div>
+  </section>
+
+  <section id="view-stat" hidden>
+    <div class="panel">
+      <label class="field" style="margin-top:0"><span>플래너</span><select id="sPlanner"></select></label>
+      <div class="row">
+        <label class="field"><span>시작일</span><input type="date" id="sFrom"></label>
+        <label class="field"><span>종료일</span><input type="date" id="sTo"></label>
+      </div>
+      <div class="quick" id="sQuick">
+        <button data-act="range" data-r="thisWeek">이번 주</button>
+        <button data-act="range" data-r="lastWeek">지난 주</button>
+        <button data-act="range" data-r="thisMonth">이번 달</button>
+        <button data-act="range" data-r="lastMonth">지난 달</button>
+      </div>
+    </div>
+    <p class="statrange" id="statRange"></p>
+    <div class="statsum" id="statSum"></div>
+    <div class="scroller"><table id="statTable"></table></div>
+  </section>
+
+  <section id="view-admin" hidden>
+    <div class="panel">
+      <h3 style="margin-top:0">플래너 추가</h3>
+      <p class="hint" id="plannerNote" hidden style="margin:0">플래너 추가와 삭제는 관리자만 할 수 있어요.</p>
+      <form class="row" id="plannerForm">
+        <input type="text" name="name" placeholder="플래너 이름" required maxlength="30">
+        <button class="primary" type="submit">플래너 추가</button>
+      </form>
+      <ul class="list" id="plannerList"></ul>
+    </div>
+  </section>
+</div>
+
+<div class="backdrop" id="backdrop" hidden data-act="close"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheethead">
+    <h2 id="sheetTitle"></h2>
+    <button class="iconbtn" data-act="close" aria-label="닫기">✕</button>
+  </div>
+  <div id="sheetList"></div>
+  <div id="sheetFormWrap"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="askback" id="askBack" hidden></div>
+<div class="ask" id="ask" role="alertdialog" aria-modal="true" aria-labelledby="askMsg" hidden>
+  <p id="askMsg"></p>
+  <div class="askbtns">
+    <button class="iconbtn" id="askNo">취소</button>
+    <button class="primary" id="askYes">확인</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const STAGES = [
+    {k:"consult",  label:"유료상담", cls:"s1"},
+    {k:"cobroker", label:"공동중개", cls:"s2"}
+  ];
+  const stageOf = k => STAGES.find(s => s.k === k) || STAGES[0];
+  const ROUTES = {direct:"무료상담에서 바로 공동중개", afterPaid:"유료상담 이후 공동중개"};
+  const COLS = ["planners","clients","entries","settlements"];
+  const S = {planners:[], clients:[], entries:[], settlements:[]};
+  const F = {planner:"", q:"", stages:new Set(STAGES.map(s=>s.k))};
+  const LS = "settle-cal-v2";
+  const ADMIN_EMAIL = "homesideceo@gmail.com";
+  let db = null;
+  let isOwner = false;
+  let canAdmin = false;
+  let myId = "local";
+  let tab = "cal";
+  let selDate = null;
+  const cur = new Date(); cur.setDate(1);
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const pad = n => String(n).padStart(2,"0");
+  const key = (y,m,d) => `${y}-${pad(m+1)}-${pad(d)}`;
+  const DOW = ["일","월","화","수","목","금","토"];
+  const todayKey = (()=>{const t=new Date();return key(t.getFullYear(),t.getMonth(),t.getDate());})();
+  const parseK = k => { const [y,m,d] = String(k).split("-").map(Number); return new Date(y, m-1, d); };
+  const fmtK = dt => key(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const addDays = (k,n) => { const t = parseK(k); t.setDate(t.getDate()+n); return fmtK(t); };
+  const weekStart = k => { const t = parseK(k); t.setDate(t.getDate()-t.getDay()); return fmtK(t); };
+  const payDay = k => addDays(weekStart(k), 7);
+  const canSettle = k => todayKey >= payDay(k);
+  const md = k => { const t = parseK(k); return `${t.getMonth()+1}/${t.getDate()}(${DOW[t.getDay()]})`; };
+  const monthPrefix = () => `${cur.getFullYear()}-${pad(cur.getMonth()+1)}-`;
+  const pName = id => (S.planners.find(p=>p.id===id)||{}).name || "삭제된 플래너";
+  const cName = id => (S.clients.find(c=>c.id===id)||{}).name || "삭제된 고객";
+  const byName = (a,b) => String(a.name).localeCompare(String(b.name),"ko");
+  const setId = (ws, pid) => `${ws}_${pid}`;
+  const settledSet = () => new Set(S.settlements.map(s=>s.id));
+  const isSettled = (e, set) => set.has(setId(weekStart(e.date), e.plannerId));
+
+  // ---------- storage ----------
+  function loadLocal(){
+    try{ const o = JSON.parse(localStorage.getItem(LS) || "{}"); COLS.forEach(c => S[c] = Array.isArray(o[c]) ? o[c] : []); }catch(e){}
+  }
+  function saveLocal(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} }
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+
+  async function addDoc(col, data){
+    if(db){ await db.collection(col).doc().set(data); return; }
+    S[col].push({id:newId(), ...data}); saveLocal(); render();
+  }
+  async function addDocId(col, data){
+    if(db){ const ref = db.collection(col).doc(); await ref.set(data); return ref.id; }
+    const id = newId(); S[col].push({id, ...data}); saveLocal(); return id;
+  }
+  async function updDoc(col, id, patch){
+    if(db){ await db.collection(col).doc(id).update(patch); return; }
+    const o = S[col].find(x=>x.id===id); if(o){ Object.assign(o, patch); saveLocal(); render(); }
+  }
+  async function setDoc(col, id, data){
+    if(db){ await db.collection(col).doc(id).set(data); return; }
+    S[col] = S[col].filter(x=>x.id!==id); S[col].push({id, ...data}); saveLocal(); render();
+  }
+  async function delDoc(col, id){
+    if(db){ await db.collection(col).doc(id).delete(); return; }
+    S[col] = S[col].filter(x=>x.id!==id); saveLocal(); render();
+  }
+  // Each person's records live under logs/<their id>/items, so a Contributor can change only their own.
+  const legacy = [];
+  const byUser = {};
+  function rebuildEntries(){ S.entries = legacy.concat(...Object.values(byUser)); }
+  let markerDone = false;
+  async function addEntry(data){
+    if(db){
+      if(!myId || myId==="local") throw new Error("no identity");
+      if(!markerDone){ await db.collection("logs").doc(myId).set({updatedAt:Date.now()}); markerDone = true; }
+      await db.collection(`logs/${myId}/items`).doc().set({...data, uid:myId});
+      return;
+    }
+    S.entries.push({id:newId(), ...data}); saveLocal(); render();
+  }
+  async function updEntry(e, patch){
+    if(db){ await db.collection(e._col).doc(e.id).update(patch); return; }
+    Object.assign(e, patch); saveLocal(); render();
+  }
+  async function delEntry(e){
+    if(db){ await db.collection(e._col).doc(e.id).delete(); return; }
+    S.entries = S.entries.filter(x=>x!==e); saveLocal(); render();
+  }
+  const canModify = e => e._uid ? e._uid === myId : canAdmin;
+
+  async function safe(fn, okMsg){
+    try{ await fn(); if(okMsg) toast(okMsg); }
+    catch(e){ toast("저장하지 못했어요. 권한이나 연결을 확인해 주세요."); console.error(e); }
+  }
+
+  function setStatus(msg, err){ const el=$("status"); el.textContent = msg||""; el.className = "status" + (err?" err":""); }
+  let toastT;
+  function toast(msg){ const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true, 2200); }
+
+  let askResolve = null;
+  function ask(msg, yesLabel, danger){
+    $("askMsg").textContent = msg;
+    $("askYes").textContent = yesLabel || "확인";
+    $("ask").classList.toggle("danger", !!danger);
+    $("ask").hidden = false; $("askBack").hidden = false;
+    $("askNo").focus();
+    return new Promise(res => { askResolve = res; });
+  }
+  function closeAsk(v){
+    $("ask").hidden = true; $("askBack").hidden = true;
+    const r = askResolve; askResolve = null; if(r) r(v);
+  }
+
+  // ---------- filters ----------
+  function filtered(list){
+    const q = F.q.trim().toLowerCase();
+    return list.filter(e =>
+      (!F.planner || e.plannerId === F.planner) &&
+      (!q || cName(e.clientId).toLowerCase().includes(q)) &&
+      F.stages.has(e.stage));
+  }
+  function renderFilters(){
+    const ps = [...S.planners].sort(byName);
+    if(F.planner && !ps.some(p=>p.id===F.planner)) F.planner = "";
+    $("fPlanner").innerHTML = `<option value="">플래너 전체</option>` + ps.map(p=>`<option value="${esc(p.id)}"${p.id===F.planner?" selected":""}>${esc(p.name)}</option>`).join("");
+    $("fStages").innerHTML = STAGES.map(s=>`<button class="chip ${s.cls}" data-act="stage" data-k="${s.k}" aria-pressed="${F.stages.has(s.k)}"><i class="sw"></i>${s.label}</button>`).join("");
+  }
+
+  // ---------- calendar ----------
+  function renderCal(){
+    const y = cur.getFullYear(), m = cur.getMonth();
+    const prefix = monthPrefix();
+    const month = filtered(S.entries).filter(e => String(e.date).startsWith(prefix));
+    const set = settledSet();
+    const done = month.filter(e=>isSettled(e,set)).length;
+    $("totals").innerHTML =
+      `<span>이번 달 <b>${month.length}건</b></span>` +
+      `<span>정산 완료 <b>${done}건</b></span>` +
+      `<span>정산 전 <b>${month.length-done}건</b></span>`;
+
+    const byDate = {};
+    month.forEach(e => (byDate[e.date] = byDate[e.date] || []).push(e));
+    const first = new Date(y, m, 1).getDay();
+    const days = new Date(y, m+1, 0).getDate();
+    let html = DOW.map((d,i)=>`<div class="dow${i===0?" sun":""}">${d}</div>`).join("");
+    for(let i=0;i<first;i++) html += `<div class="day blank" aria-hidden="true"></div>`;
+    for(let d=1; d<=days; d++){
+      const k = key(y,m,d);
+      const n = (byDate[k]||[]).length;
+      const dow = (first + d - 1) % 7;
+      html += `<button class="day${dow===0?" sun":""}${k===todayKey?" today":""}" data-act="open" data-date="${k}" aria-label="${m+1}월 ${d}일, ${n}건">
+        <span class="n">${d}</span>
+        ${n?`<span class="cnt">${n}건</span>`:""}
+      </button>`;
+    }
+    $("grid").innerHTML = html;
+  }
+
+  // ---------- weekly settlement by planner ----------
+  function renderSum(){
+    $("sumHint").textContent = isOwner
+      ? "일요일부터 토요일까지가 한 주예요. 다음 주 일요일부터 플래너별로 정산 완료를 누를 수 있어요."
+      : "일요일부터 토요일까지가 한 주예요. 정산 완료는 대표만 누를 수 있어요.";
+    const y = cur.getFullYear(), m = cur.getMonth();
+    const last = key(y,m,new Date(y,m+1,0).getDate());
+    const q = F.q.trim().toLowerCase();
+    const all = S.entries.filter(e =>
+      STAGES.some(s=>s.k===e.stage) &&
+      (!F.planner || e.plannerId === F.planner) &&
+      (!q || cName(e.clientId).toLowerCase().includes(q)));
+    const set = settledSet();
+    const ps = S.planners.filter(p=>!F.planner || p.id===F.planner).sort(byName);
+    if(!ps.length){ $("weeks").innerHTML = `<div class="empty">플래너를 먼저 추가해 주세요.</div>`; return; }
+    let h = "";
+    for(let ws = weekStart(key(y,m,1)); ws <= last; ws = addDays(ws,7)){
+      const we = addDays(ws,6), pay = addDays(ws,7);
+      const wk = all.filter(e=>e.date>=ws && e.date<=we);
+      const ready = todayKey >= pay;
+      const withRec = ps.filter(p=>wk.some(e=>e.plannerId===p.id));
+      const pending = withRec.filter(p=>!set.has(setId(ws,p.id)));
+      let wkAct;
+      if(!withRec.length) wkAct = `<span class="tag wait">기록 없음</span>`;
+      else if(!pending.length) wkAct = `<span class="tag done">대표 확인 완료</span>`;
+      else if(!ready) wkAct = isOwner ? `<button class="settlebtn" disabled>${md(pay)}에 대표 확인</button>` : `<span class="tag wait">${md(pay)}부터 정산</span>`;
+      else wkAct = isOwner ? `<button class="settlebtn" data-act="settleWeekAll" data-ws="${ws}" data-pids="${esc(pending.map(p=>p.id).join(","))}">이번 주 대표 확인</button>` : `<span class="tag pend">대표 확인 대기</span>`;
+      h += `<div class="wk${todayKey>=ws && todayKey<=we ? " cur" : ""}">
+        <div class="wkhead"><div><b>${md(ws)} ~ ${md(we)}</b><div class="wkmeta">${wk.length}건  |  ${md(pay)} 정산일</div></div>${wkAct}</div>`;
+      ps.forEach(p=>{
+        const arr = wk.filter(e=>e.plannerId===p.id);
+        const items = [...arr].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(e=>{
+          const s = stageOf(e.stage);
+          const dt = parseK(e.date);
+          return `<span class="item ${s.cls}"><span class="idate">${dt.getMonth()+1}/${dt.getDate()}</span>${esc(cName(e.clientId))}<span class="badge">${s.label}</span></span>`;
+        }).join("");
+        const sid = setId(ws, p.id);
+        const done = set.has(sid);
+        let act;
+        if(done){
+          act = `<span class="tag done">정산 완료</span>` + (isOwner ? `<button class="undo" data-act="unsettle" data-id="${esc(sid)}">취소</button>` : "");
+        } else if(!arr.length){
+          act = `<span class="tag wait">기록 없음</span>`;
+        } else if(!ready){
+          act = `<span class="tag wait">정산 전</span>`;
+        } else if(isOwner){
+          act = `<button class="settlebtn" data-act="settle" data-ws="${ws}" data-pid="${esc(p.id)}">정산 완료</button>`;
+        } else {
+          act = `<span class="tag pend">대표 확인 대기</span>`;
+        }
+        h += `<div class="prow">
+          <div class="grow"><b>${esc(p.name)}</b> <span class="sub">${arr.length}건</span>${items?`<div class="items">${items}</div>`:""}</div>
+          <div class="acts">${act}</div>
+        </div>`;
+      });
+      h += `</div>`;
+    }
+    $("weeks").innerHTML = h;
+  }
+
+  // ---------- statistics ----------
+  let ST = null;
+  function rangeOf(r){
+    const ws = weekStart(todayKey);
+    if(r==="thisWeek") return [ws, addDays(ws,6)];
+    if(r==="lastWeek") return [addDays(ws,-7), addDays(ws,-1)];
+    const t = parseK(todayKey); let y = t.getFullYear(), m = t.getMonth();
+    if(r==="lastMonth"){ m--; if(m<0){ m=11; y--; } }
+    return [key(y,m,1), key(y,m,new Date(y,m+1,0).getDate())];
+  }
+  function renderStat(){
+    if(!ST){ const [a,b] = rangeOf("thisMonth"); ST = {planner:"", from:a, to:b}; }
+    const ps = [...S.planners].sort(byName);
+    if(ST.planner && !ps.some(p=>p.id===ST.planner)) ST.planner = "";
+    $("sPlanner").innerHTML = `<option value="">플래너 전체</option>` + ps.map(p=>`<option value="${esc(p.id)}"${p.id===ST.planner?" selected":""}>${esc(p.name)}</option>`).join("");
+    if($("sFrom").value !== ST.from) $("sFrom").value = ST.from;
+    if($("sTo").value !== ST.to) $("sTo").value = ST.to;
+    $("sQuick").querySelectorAll("button").forEach(b=>{
+      const [a,z] = rangeOf(b.dataset.r);
+      b.setAttribute("aria-pressed", String(a===ST.from && z===ST.to));
+    });
+    let from = ST.from, to = ST.to;
+    if(!from || !to){ $("statRange").textContent = "시작일과 종료일을 골라 주세요."; $("statSum").innerHTML = ""; $("statTable").innerHTML = ""; return; }
+    if(from > to) [from, to] = [to, from];
+    const arr = S.entries.filter(e => STAGES.some(s=>s.k===e.stage) && e.date>=from && e.date<=to && (!ST.planner || e.plannerId===ST.planner));
+    const cnt = (list, k) => list.filter(e=>e.stage===k).length;
+    $("statRange").textContent = `${md(from)} ~ ${md(to)}  |  ${ST.planner ? pName(ST.planner) : "플래너 전체"}`;
+    $("statSum").innerHTML = STAGES.map(s=>`<div class="stat ${s.cls}"><span>${s.label}</span><b>${cnt(arr,s.k)}</b>건</div>`).join("") +
+      `<div class="stat"><span>합계</span><b>${arr.length}</b>건</div>`;
+    const rows = ps.filter(p=>!ST.planner || p.id===ST.planner);
+    if(!rows.length){ $("statTable").innerHTML = `<tbody><tr><td class="hint">플래너를 먼저 추가해 주세요.</td></tr></tbody>`; return; }
+    let h = `<thead><tr><th>플래너</th>${STAGES.map(s=>`<th class="num">${s.label}</th>`).join("")}<th class="num">합계</th></tr></thead><tbody>`;
+    rows.forEach(p=>{
+      const mine = arr.filter(e=>e.plannerId===p.id);
+      h += `<tr><td>${esc(p.name)}</td>${STAGES.map(s=>`<td class="num">${cnt(mine,s.k)}건</td>`).join("")}<td class="num">${mine.length}건</td></tr>`;
+    });
+    if(!ST.planner && rows.length > 1){
+      h += `<tr class="total"><td>합계</td>${STAGES.map(s=>`<td class="num">${cnt(arr,s.k)}건</td>`).join("")}<td class="num">${arr.length}건</td></tr>`;
+    }
+    $("statTable").innerHTML = h + "</tbody>";
+  }
+
+  // ---------- admin ----------
+  function renderAdmin(){
+    const ps = [...S.planners].sort(byName);
+    $("plannerForm").hidden = !canAdmin;
+    $("plannerNote").hidden = canAdmin;
+    $("plannerList").innerHTML = ps.length ? ps.map(p=>{
+      return `<li><div class="grow"><b>${esc(p.name)}</b></div>${canAdmin ? `<button class="del" data-act="delPlanner" data-id="${esc(p.id)}">삭제</button>` : ""}</li>`;
+    }).join("") : `<li class="sub">아직 플래너가 없어요.</li>`;
+  }
+
+  // ---------- day sheet ----------
+  function openSheet(date){
+    selDate = date;
+    $("backdrop").hidden = false; $("sheet").hidden = false;
+    renderSheet(true);
+    $("sheet").querySelector("[data-act=close]").focus();
+  }
+  function closeSheet(){ selDate = null; $("backdrop").hidden = true; $("sheet").hidden = true; }
+  function renderSheet(rebuildForm){
+    if(!selDate) return;
+    const [y,m,d] = selDate.split("-").map(Number);
+    $("sheetTitle").textContent = `${m}월 ${d}일 (${DOW[new Date(y, m-1, d).getDay()]})`;
+    const all = S.entries.filter(e=>e.date===selDate);
+    const list = filtered(all).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+    const hidden = all.length - list.length;
+    const set = settledSet();
+    let h = list.length ? list.map(e=>{
+      const s = stageOf(e.stage);
+      const ro = canModify(e) ? "" : " disabled";
+      const st = isSettled(e,set) ? `<span class="tag done">정산 완료</span>`
+        : canSettle(e.date) ? `<span class="tag pend">정산 대기</span>`
+        : `<span class="tag wait">${md(payDay(e.date))} 정산</span>`;
+      return `<div class="entry ${s.cls}">
+        <span class="badge">${s.label}</span>
+        <span class="who">${esc(cName(e.clientId))}</span>
+        ${st}
+        <span></span>
+        <span class="meta">${esc(pName(e.plannerId))}${e.stage==="cobroker"
+          ? (ROUTES[e.route] ? `<span class="rpt on">✓ ${ROUTES[e.route]}</span>` : `<button class="rpt" data-act="route" data-id="${esc(e.id)}"${ro}>공동중개 경로 미선택</button>`)
+          : `<button class="rpt${e.report?" on":""}" data-act="report" data-id="${esc(e.id)}"${ro} aria-pressed="${!!e.report}">${e.report?"✓ AI매물리포트 업로드 완료":"AI매물리포트 미업로드"}</button>${e.sme ? `<span class="rpt on">✓ 중소기업서류 업로드 완료</span>` : ""}`}</span>
+        <span class="tools">${canModify(e) ? `<button class="del" data-act="delEntry" data-id="${esc(e.id)}">삭제</button>` : ""}</span>
+      </div>`;
+    }).join("") : `<p class="hint">이 날짜에 기록이 없어요.</p>`;
+    if(hidden>0) h += `<p class="hint">필터로 숨긴 기록 ${hidden}건이 더 있어요.</p>`;
+    $("sheetList").innerHTML = h;
+    if(rebuildForm) buildForm();
+  }
+  function buildForm(){
+    const wrap = $("sheetFormWrap");
+    if(!S.planners.length){
+      wrap.innerHTML = `<div class="empty">기록하려면 먼저 플래너를 추가해 주세요. <button class="linkbtn" data-act="goAdmin">플래너 추가하기</button></div>`;
+      return;
+    }
+    const ps = [...S.planners].sort(byName);
+    const pSel = F.planner || ps[0].id;
+    const firstStage = STAGES.find(s=>F.stages.has(s.k)) || STAGES[0];
+    wrap.innerHTML = `<h3>기록 추가</h3>
+      <form id="entryForm">
+        <div class="row">
+          <label class="field"><span>플래너</span><select name="plannerId" id="ePlanner" required>${ps.map(p=>`<option value="${esc(p.id)}"${p.id===pSel?" selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+          <label class="field"><span>고객 이름</span><input type="text" name="clientName" id="eClient" list="eClientList" maxlength="40" placeholder="이름 입력" autocomplete="off" required><datalist id="eClientList"></datalist></label>
+        </div>
+        <div class="checks" id="chkUpload">
+          <label class="check"><input type="checkbox" name="report"> AI매물리포트 업로드 완료</label>
+        </div>
+        <div class="checks" id="chkRoute" hidden>
+          <label class="check"><input type="radio" name="route" value="afterPaid" checked> ${ROUTES.afterPaid}</label>
+        </div>
+        <div class="field"><span>단계</span>
+          <div class="seg">${STAGES.map(s=>`<label class="${s.cls}"><input type="radio" name="stage" value="${s.k}"${s===firstStage?" checked":""}><span><i class="sw"></i>${s.label}</span></label>`).join("")}</div>
+        </div>
+        <div style="margin-top:14px"><button class="primary" type="submit" style="width:100%">기록 추가</button></div>
+      </form>`;
+    fillClientOptions();
+    $("ePlanner").addEventListener("change", fillClientOptions);
+    const syncStage = ()=>{
+      const st = (wrap.querySelector("[name=stage]:checked")||{}).value;
+      const co = st==="cobroker";
+      $("chkUpload").hidden = co;
+      $("chkRoute").hidden = !co;
+    };
+    wrap.querySelectorAll("[name=stage]").forEach(r=>r.addEventListener("change", syncStage));
+    syncStage();
+  }
+  function fillClientOptions(){
+    const pid = $("ePlanner").value;
+    const cs = S.clients.filter(c=>c.plannerId===pid).sort(byName);
+    $("eClientList").innerHTML = cs.map(c=>`<option value="${esc(c.name)}"></option>`).join("");
+  }
+
+  // ---------- render ----------
+  function render(){
+    renderFilters();
+    const y = cur.getFullYear(), m = cur.getMonth();
+    $("monthLabel").textContent = `${y}년 ${m+1}월`;
+    $("view-cal").hidden = tab!=="cal";
+    $("view-sum").hidden = tab!=="sum";
+    $("view-admin").hidden = tab!=="admin";
+    $("view-stat").hidden = tab!=="stat";
+    $("filters").hidden = tab==="admin" || tab==="stat";
+    $("fStages").hidden = tab==="sum";
+    $("monthbar").hidden = tab==="admin" || tab==="stat";
+    document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===tab)));
+    if(tab==="cal") renderCal();
+    if(tab==="sum") renderSum();
+    if(tab==="admin") renderAdmin();
+    if(tab==="stat") renderStat();
+    if(selDate) renderSheet(false);
+  }
+
+  // ---------- events ----------
+  document.addEventListener("click", ev=>{
+    const t = ev.target.closest("[data-act],[data-tab]");
+    if(!t) return;
+    if(t.dataset.tab){ tab = t.dataset.tab; render(); return; }
+    const id = t.dataset.id;
+    switch(t.dataset.act){
+      case "prev": cur.setMonth(cur.getMonth()-1); render(); break;
+      case "next": cur.setMonth(cur.getMonth()+1); render(); break;
+      case "today": { const n=new Date(); cur.setFullYear(n.getFullYear(), n.getMonth(), 1); render(); break; }
+      case "stage": {
+        const k = t.dataset.k;
+        if(F.stages.has(k)){ if(F.stages.size>1) F.stages.delete(k); } else F.stages.add(k);
+        render(); break;
+      }
+      case "open": openSheet(t.dataset.date); break;
+      case "close": closeSheet(); break;
+      case "goAdmin": closeSheet(); tab="admin"; render(); break;
+      case "settle": {
+        if(!isOwner) break;
+        const ws = t.dataset.ws, pid = t.dataset.pid;
+        if(todayKey < addDays(ws,7)) break;
+        const n = S.entries.filter(e=>e.plannerId===pid && e.date>=ws && e.date<=addDays(ws,6)).length;
+        ask(`${pName(pid)} 플래너의 ${md(ws)} ~ ${md(addDays(ws,6))} 수당 ${n}건을 정산 완료로 처리할까요?`, "정산 완료").then(ok=>{
+          if(ok) safe(()=>setDoc("settlements", setId(ws,pid), {weekStart:ws, plannerId:pid, settledAt:todayKey}), "정산 완료로 처리했어요");
+        });
+        break;
+      }
+      case "unsettle":
+        if(!isOwner) break;
+        ask("정산 완료를 취소할까요?", "정산 취소", true).then(ok=>{ if(ok) safe(()=>delDoc("settlements", id), "정산 완료를 취소했어요"); });
+        break;
+      case "report": {
+        const e = S.entries.find(x=>x.id===id); if(!e) break;
+        const now = !e.report;
+        if(!canModify(e)) break;
+        safe(()=>updEntry(e, {report:now}), now ? "AI매물리포트 업로드 완료로 표시했어요" : "업로드 완료 표시를 해제했어요");
+        break;
+      }
+      case "settleWeekAll": {
+        if(!isOwner) break;
+        const ws = t.dataset.ws, we = addDays(ws,6);
+        if(todayKey < addDays(ws,7)) break;
+        const pids = String(t.dataset.pids||"").split(",").filter(Boolean);
+        if(!pids.length) break;
+        const names = pids.map(pName).join(", ");
+        ask(`${md(ws)} ~ ${md(we)} 주를 대표 확인할까요?\n${names} 플래너의 수당이 정산 완료로 처리돼요.`, "대표 확인").then(ok=>{
+          if(ok) safe(async ()=>{ for(const pid of pids){ await setDoc("settlements", setId(ws,pid), {weekStart:ws, plannerId:pid, settledAt:todayKey}); } }, "이번 주를 대표 확인했어요");
+        });
+        break;
+      }
+      case "range": {
+        const [a,b] = rangeOf(t.dataset.r);
+        ST.from = a; ST.to = b; render();
+        break;
+      }
+      case "sme": {
+        const e = S.entries.find(x=>x.id===id); if(!e) break;
+        const now = !e.sme;
+        if(!canModify(e)) break;
+        safe(()=>updEntry(e, {sme:now}), now ? "중소기업서류 업로드 완료로 표시했어요" : "업로드 완료 표시를 해제했어요");
+        break;
+      }
+      case "route": {
+        const e = S.entries.find(x=>x.id===id); if(!e) break;
+        const next = "afterPaid";
+        if(e.route) break;
+        if(!canModify(e)) break;
+        safe(()=>updEntry(e, {route:next}), `${ROUTES[next]}(으)로 바꿨어요`);
+        break;
+      }
+      case "delEntry":
+        { const e = S.entries.find(x=>x.id===id);
+          if(!e || !canModify(e)) break;
+          ask("이 기록을 삭제할까요?", "삭제", true).then(ok=>{ if(ok) safe(()=>delEntry(e), "기록을 삭제했어요"); }); }
+        break;
+      case "delPlanner": {
+        if(!canAdmin) break;
+        const used = S.clients.some(c=>c.plannerId===id) || S.entries.some(e=>e.plannerId===id);
+        if(used){ toast("담당 고객이나 기록이 있는 플래너는 삭제할 수 없어요"); break; }
+        ask("이 플래너를 삭제할까요?", "삭제", true).then(ok=>{ if(ok) safe(()=>delDoc("planners", id), "플래너를 삭제했어요"); });
+        break;
+      }
+      case "delClient": {
+        const recs = S.entries.filter(e=>e.clientId===id);
+        const msg = recs.length
+          ? `${cName(id)} 고객을 삭제할까요?\n기록 ${recs.length}건도 함께 삭제되고 되돌릴 수 없어요.`
+          : `${cName(id)} 고객을 삭제할까요?`;
+        ask(msg, "삭제", true).then(ok=>{
+          if(!ok) return;
+          safe(async ()=>{
+            for(const e of recs){ await delEntry(e); }
+            await delDoc("clients", id);
+          }, recs.length ? `고객과 기록 ${recs.length}건을 삭제했어요` : "고객을 삭제했어요");
+        });
+        break;
+      }
+    }
+  });
+  $("askYes").addEventListener("click", ()=>closeAsk(true));
+  $("askNo").addEventListener("click", ()=>closeAsk(false));
+  $("askBack").addEventListener("click", ()=>closeAsk(false));
+  document.addEventListener("keydown", e=>{
+    if(e.key!=="Escape") return;
+    if(askResolve){ closeAsk(false); return; }
+    if(selDate) closeSheet();
+  });
+  $("fPlanner").addEventListener("change", e=>{ F.planner = e.target.value; render(); });
+  $("fQuery").addEventListener("input", e=>{ F.q = e.target.value; render(); });
+  $("sPlanner").addEventListener("change", e=>{ ST.planner = e.target.value; render(); });
+  $("sFrom").addEventListener("change", e=>{ ST.from = e.target.value; render(); });
+  $("sTo").addEventListener("change", e=>{ ST.to = e.target.value; render(); });
+
+  document.addEventListener("submit", ev=>{
+    ev.preventDefault();
+    const f = ev.target, fd = new FormData(f);
+    if(f.id==="plannerForm"){
+      if(!canAdmin) return;
+      const name = String(fd.get("name")||"").trim(); if(!name) return;
+      safe(()=>addDoc("planners", {name, createdAt:Date.now()}), "플래너를 추가했어요"); f.reset();
+    }
+    if(f.id==="entryForm"){
+      const plannerId = String(fd.get("plannerId")||"");
+      const name = String(fd.get("clientName")||"").trim();
+      if(!plannerId){ toast("플래너를 선택해 주세요"); return; }
+      if(!name){ toast("고객 이름을 입력해 주세요"); return; }
+      const stage = String(fd.get("stage")||"consult");
+      const isCo = stage==="cobroker";
+      const route = isCo ? String(fd.get("route")||"") : "";
+      if(isCo && !route){ toast("공동중개 경로를 선택해 주세요"); return; }
+      const report = !isCo && fd.get("report")==="on";
+      const date = selDate;
+      const existing = S.clients.find(c=>c.plannerId===plannerId && String(c.name).trim().toLowerCase()===name.toLowerCase());
+      safe(async ()=>{
+        const clientId = existing ? existing.id : await addDocId("clients", {name, plannerId, createdAt:Date.now()});
+        await addEntry({date, plannerId, clientId, stage, report, route, createdAt:Date.now()});
+      }, existing ? "기록을 추가했어요" : `${name} 고객을 추가하고 기록했어요`);
+      f.querySelector("[name=clientName]").value = "";
+      f.querySelector("[name=report]").checked = false;
+      f.querySelectorAll("[name=route]").forEach(r=>r.checked = r.value==="afterPaid");
+    }
+  });
+
+  // ---------- boot ----------
+  loadLocal();
+  render();
+  (async ()=>{
+    let d = null, u = null;
+    const hasRuntime = !!(window.claude && window.claude.use);
+    try{ d = hasRuntime ? await window.claude.use("db") : null; }catch(e){ d = null; }
+    try{ u = hasRuntime ? await window.claude.use("user") : null; }catch(e){ u = null; }
+    if(!d){
+      isOwner = true; canAdmin = true;
+      setStatus("지금은 이 브라우저에만 저장돼요.");
+      render();
+      return;
+    }
+    try{
+      if(u){
+        const me = await u.me();
+        myId = me.id || "";
+        canAdmin = !!me.canEdit || !!me.isOwner;
+        isOwner = String(me.email||"").trim().toLowerCase() === ADMIN_EMAIL || !!me.isOwner;
+      }
+    }catch(e){ isOwner = false; canAdmin = false; }
+    db = d;
+    COLS.forEach(c => S[c] = []);
+    setStatus(myId ? "기록을 불러오는 중이에요…" : "로그인 정보를 확인하지 못해 기록을 추가할 수 없어요.", !myId);
+    render();
+    let waiting = 4;
+    const timer = setTimeout(()=>setStatus("저장소에 아직 연결되지 않았어요. 보이는 내용이 최신이 아닐 수 있어요.", true), 10000);
+    const fail = err=>{
+      clearTimeout(timer);
+      setStatus("기록을 불러오지 못했어요. 페이지를 다시 열어 주세요.", true);
+      console.error(err);
+    };
+    const watch = (path, onDocs)=>{
+      let confirmed = false;
+      db.collection(path).onSnapshot(snap=>{
+        onDocs(snap.docs.filter(x=>x.exists));
+        if(!confirmed && !snap.metadata.fromCache){
+          confirmed = true;
+          if(--waiting===0){ clearTimeout(timer); if(myId) setStatus(""); }
+        }
+        render();
+      }, fail);
+    };
+    ["planners","clients","settlements"].forEach(c=>watch(c, docs=>{ S[c] = docs.map(x=>({id:x.id, ...x.data()})); }));
+    watch("entries", docs=>{
+      legacy.splice(0, legacy.length, ...docs.map(x=>({id:x.id, ...x.data(), _col:"entries", _uid:""})));
+      rebuildEntries();
+    });
+    const subs = {};
+    watch("logs", docs=>{
+      docs.forEach(x=>{
+        const uid = x.id;
+        if(subs[uid]) return;
+        subs[uid] = true;
+        db.collection(`logs/${uid}/items`).onSnapshot(s2=>{
+          byUser[uid] = s2.docs.filter(y=>y.exists).map(y=>({id:y.id, ...y.data(), _col:`logs/${uid}/items`, _uid:uid}));
+          rebuildEntries();
+          render();
+        }, fail);
+      });
+    });
+  })();
+})();
+</script>
+</body>
+</html>
