@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 :root{
   --bg:#E6F4D7; --surface:#FFFFFF; --ink:#1C2427; --muted:#5E6B5C; --line:#CFE0C0; --soft:#F2F9EA;
@@ -154,6 +155,11 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
 .checks .check{flex:1 1 200px}
 .rpt:disabled{cursor:default;opacity:.75}
 [hidden]{display:none !important}
+body.locked .tabs, body.locked #filters, body.locked #monthbar, body.locked #view-cal, body.locked #view-sum, body.locked #view-stat, body.locked #view-admin{display:none !important}
+.userbar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);margin:-6px 0 10px}
+.authbox{max-width:420px}
+.authbox input{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px;width:100%}
+.authbtns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 @media (min-width:640px){
   .filters{grid-template-columns:1fr 1fr 2fr}
   .stagechips{grid-column:auto;align-items:center}
@@ -166,6 +172,7 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
 <div class="wrap">
   <header>
     <h1>플래너 수당 정산 달력</h1>
+    <div class="userbar" id="userBar" hidden><span id="userEmail"></span><button class="linkbtn" type="button" data-act="logout">로그아웃</button></div>
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="cal" aria-selected="true">달력</button>
       <button role="tab" data-tab="sum" aria-selected="false">정산 현황</button>
@@ -173,6 +180,19 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
       <button role="tab" data-tab="admin" aria-selected="false">플래너 추가</button>
     </div>
   </header>
+
+  <section class="panel authbox" id="authBox" hidden>
+    <h3 style="margin-top:0">로그인</h3>
+    <p class="hint" style="margin-top:0">처음이면 이메일과 비밀번호(6자 이상)를 정하고 회원가입을 눌러 주세요.</p>
+    <form id="authForm">
+      <label class="field"><span>이메일</span><input type="email" name="email" required autocomplete="email"></label>
+      <label class="field"><span>비밀번호</span><input type="password" name="password" required minlength="6" autocomplete="current-password"></label>
+      <div class="authbtns">
+        <button class="primary" type="submit">로그인</button>
+        <button class="iconbtn" type="button" data-act="signup">회원가입</button>
+      </div>
+    </form>
+  </section>
 
   <section class="filters" id="filters" aria-label="필터">
     <select id="fPlanner" aria-label="플래너"></select>
@@ -261,8 +281,11 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
   const S = {planners:[], clients:[], entries:[], settlements:[]};
   const F = {planner:"", q:"", stages:new Set(STAGES.map(s=>s.k))};
   const LS = "settle-cal-v2";
-  const ADMIN_EMAIL = "homesideceo@gmail.com";
-  let db = null;
+  // ===== Supabase 연결 정보: 아래 두 줄의 따옴표 안에 붙여넣으세요 =====
+  const SUPABASE_URL = "https://xafeqjktqvubdcpshmzf.supabase.co";       // 예: https://abcdefgh.supabase.co
+  const SUPABASE_ANON_KEY = "sb_publishable_ew4e9STWN3Lg1lPLBhsslA_1jqC-Mvc";  // anon 또는 publishable 키
+  // ====================================================================
+  let sb = null;
   let isOwner = false;
   let canAdmin = false;
   let myId = "local";
@@ -298,49 +321,73 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
   function saveLocal(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){} }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 
+  // 앱 안의 이름(plannerId) <-> DB 칸 이름(planner_id)
+  const snake = k => k.replace(/[A-Z]/g, c => "_" + c.toLowerCase());
+  const camel = k => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+  const toRow = o => { const r = {}; for(const [k,v] of Object.entries(o)){ if(!k.startsWith("_")) r[snake(k)] = v; } return r; };
+  const fromRow = r => { const o = {}; for(const [k,v] of Object.entries(r)) o[camel(k)] = v; return o; };
+  // 권한이 없어 아무 줄도 바뀌지 않았으면 실패로 처리
+  function must(res){ if(res.error) throw res.error; if(Array.isArray(res.data) && !res.data.length) throw new Error("권한 없음"); return res.data; }
+
+  async function fetchAll(table){
+    const out = [];
+    for(let from = 0; ; from += 1000){
+      const {data, error} = await sb.from(table).select("*").range(from, from + 999);
+      if(error) throw error;
+      out.push(...data);
+      if(data.length < 1000) break;
+    }
+    return out;
+  }
+  async function loadAll(){
+    const lists = await Promise.all(COLS.map(fetchAll));
+    COLS.forEach((c, i) => {
+      S[c] = lists[i].map(fromRow);
+      if(c === "entries") S[c].forEach(e => e._uid = e.uid || "");
+    });
+    render();
+  }
+  let reloadT;
+  const reloadSoon = () => { clearTimeout(reloadT); reloadT = setTimeout(()=>loadAll().catch(console.error), 300); };
+
   async function addDoc(col, data){
-    if(db){ await db.collection(col).doc().set(data); return; }
+    if(sb){ must(await sb.from(col).insert(toRow(data)).select("id")); await loadAll(); return; }
     S[col].push({id:newId(), ...data}); saveLocal(); render();
   }
   async function addDocId(col, data){
-    if(db){ const ref = db.collection(col).doc(); await ref.set(data); return ref.id; }
+    if(sb){ const rows = must(await sb.from(col).insert(toRow(data)).select("id")); return rows[0].id; }
     const id = newId(); S[col].push({id, ...data}); saveLocal(); return id;
   }
   async function updDoc(col, id, patch){
-    if(db){ await db.collection(col).doc(id).update(patch); return; }
+    if(sb){ must(await sb.from(col).update(toRow(patch)).eq("id", id).select("id")); await loadAll(); return; }
     const o = S[col].find(x=>x.id===id); if(o){ Object.assign(o, patch); saveLocal(); render(); }
   }
   async function setDoc(col, id, data){
-    if(db){ await db.collection(col).doc(id).set(data); return; }
+    if(sb){ must(await sb.from(col).upsert({id, ...toRow(data)}).select("id")); await loadAll(); return; }
     S[col] = S[col].filter(x=>x.id!==id); S[col].push({id, ...data}); saveLocal(); render();
   }
   async function delDoc(col, id){
-    if(db){ await db.collection(col).doc(id).delete(); return; }
+    if(sb){ must(await sb.from(col).delete().eq("id", id).select("id")); await loadAll(); return; }
     S[col] = S[col].filter(x=>x.id!==id); saveLocal(); render();
   }
-  // Each person's records live under logs/<their id>/items, so a Contributor can change only their own.
-  const legacy = [];
-  const byUser = {};
-  function rebuildEntries(){ S.entries = legacy.concat(...Object.values(byUser)); }
-  let markerDone = false;
   async function addEntry(data){
-    if(db){
-      if(!myId || myId==="local") throw new Error("no identity");
-      if(!markerDone){ await db.collection("logs").doc(myId).set({updatedAt:Date.now()}); markerDone = true; }
-      await db.collection(`logs/${myId}/items`).doc().set({...data, uid:myId});
-      return;
+    if(sb){
+      if(!myId) throw new Error("로그인 필요");
+      must(await sb.from("entries").insert(toRow({...data, uid:myId})).select("id"));
+      await loadAll(); return;
     }
     S.entries.push({id:newId(), ...data}); saveLocal(); render();
   }
   async function updEntry(e, patch){
-    if(db){ await db.collection(e._col).doc(e.id).update(patch); return; }
+    if(sb){ must(await sb.from("entries").update(toRow(patch)).eq("id", e.id).select("id")); await loadAll(); return; }
     Object.assign(e, patch); saveLocal(); render();
   }
   async function delEntry(e){
-    if(db){ await db.collection(e._col).doc(e.id).delete(); return; }
+    if(sb){ must(await sb.from("entries").delete().eq("id", e.id).select("id")); await loadAll(); return; }
     S.entries = S.entries.filter(x=>x!==e); saveLocal(); render();
   }
-  const canModify = e => e._uid ? e._uid === myId : canAdmin;
+  // 본인이 쓴 기록은 본인이, 관리자는 모든 기록을 고칠 수 있어요
+  const canModify = e => canAdmin || (!!e._uid && e._uid === myId);
 
   async function safe(fn, okMsg){
     try{ await fn(); if(okMsg) toast(okMsg); }
@@ -639,6 +686,8 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
       }
       case "open": openSheet(t.dataset.date); break;
       case "close": closeSheet(); break;
+      case "signup": signUp(); break;
+      case "logout": if(sb) sb.auth.signOut(); break;
       case "goAdmin": closeSheet(); tab="admin"; render(); break;
       case "settle": {
         if(!isOwner) break;
@@ -738,6 +787,7 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
   document.addEventListener("submit", ev=>{
     ev.preventDefault();
     const f = ev.target, fd = new FormData(f);
+    if(f.id==="authForm"){ signIn(); return; }
     if(f.id==="plannerForm"){
       if(!canAdmin) return;
       const name = String(fd.get("name")||"").trim(); if(!name) return;
@@ -765,69 +815,68 @@ input[type=date]{background:var(--surface);border:1px solid var(--line);border-r
     }
   });
 
-  // ---------- boot ----------
-  loadLocal();
-  render();
-  (async ()=>{
-    let d = null, u = null;
-    const hasRuntime = !!(window.claude && window.claude.use);
-    try{ d = hasRuntime ? await window.claude.use("db") : null; }catch(e){ d = null; }
-    try{ u = hasRuntime ? await window.claude.use("user") : null; }catch(e){ u = null; }
-    if(!d){
-      isOwner = true; canAdmin = true;
-      setStatus("지금은 이 브라우저에만 저장돼요.");
-      render();
+  // ---------- login ----------
+  const authVals = () => { const f = $("authForm"); return {email:f.email.value.trim(), password:f.password.value}; };
+  const authMsg = err => {
+    const m = String(err && err.message || "");
+    if(/Invalid login/i.test(m)) return "이메일이나 비밀번호가 맞지 않아요";
+    if(/already registered/i.test(m)) return "이미 가입된 이메일이에요. 로그인을 눌러 주세요";
+    if(/at least 6/i.test(m)) return "비밀번호는 6자 이상이어야 해요";
+    if(/not confirmed/i.test(m)) return "이메일 확인이 필요해요. Supabase에서 Confirm email을 꺼 주세요";
+    return "로그인하지 못했어요: " + m;
+  };
+  async function signIn(){
+    const v = authVals(); if(!v.email || !v.password) return;
+    const {error} = await sb.auth.signInWithPassword(v);
+    if(error) toast(authMsg(error));
+  }
+  async function signUp(){
+    const v = authVals();
+    if(!v.email || v.password.length < 6){ toast("이메일과 6자 이상 비밀번호를 입력해 주세요"); return; }
+    const {data, error} = await sb.auth.signUp(v);
+    if(error){ toast(authMsg(error)); return; }
+    if(!data.session) toast("가입은 됐지만 이메일 확인이 켜져 있어요. Supabase에서 Confirm email을 꺼 주세요");
+  }
+
+  let started = false;
+  async function applySession(session){
+    if(!session){
+      myId = ""; canAdmin = false; isOwner = false; started = false;
+      COLS.forEach(c => S[c] = []);
+      document.body.classList.add("locked");
+      $("authBox").hidden = false; $("userBar").hidden = true;
+      setStatus(""); closeSheet();
       return;
     }
-    try{
-      if(u){
-        const me = await u.me();
-        myId = me.id || "";
-        canAdmin = !!me.canEdit || !!me.isOwner;
-        isOwner = String(me.email||"").trim().toLowerCase() === ADMIN_EMAIL || !!me.isOwner;
-      }
-    }catch(e){ isOwner = false; canAdmin = false; }
-    db = d;
-    COLS.forEach(c => S[c] = []);
-    setStatus(myId ? "기록을 불러오는 중이에요…" : "로그인 정보를 확인하지 못해 기록을 추가할 수 없어요.", !myId);
+    if(started && myId === session.user.id) return;
+    started = true;
+    myId = session.user.id;
+    document.body.classList.remove("locked");
+    $("authBox").hidden = true; $("userBar").hidden = false;
+    $("userEmail").textContent = session.user.email || "";
+    try{ const {data} = await sb.rpc("is_admin"); canAdmin = isOwner = !!data; }catch(e){ canAdmin = isOwner = false; }
+    setStatus("기록을 불러오는 중이에요…");
+    try{ await loadAll(); setStatus(""); }
+    catch(e){ console.error(e); setStatus("기록을 불러오지 못했어요. 페이지를 다시 열어 주세요.", true); }
+  }
+
+  // ---------- boot ----------
+  if(!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase){
+    loadLocal();
+    myId = "local"; isOwner = true; canAdmin = true;
+    setStatus("지금은 이 브라우저에만 저장돼요. (Supabase 연결 정보가 아직 비어 있어요)");
     render();
-    let waiting = 4;
-    const timer = setTimeout(()=>setStatus("저장소에 아직 연결되지 않았어요. 보이는 내용이 최신이 아닐 수 있어요.", true), 10000);
-    const fail = err=>{
-      clearTimeout(timer);
-      setStatus("기록을 불러오지 못했어요. 페이지를 다시 열어 주세요.", true);
-      console.error(err);
-    };
-    const watch = (path, onDocs)=>{
-      let confirmed = false;
-      db.collection(path).onSnapshot(snap=>{
-        onDocs(snap.docs.filter(x=>x.exists));
-        if(!confirmed && !snap.metadata.fromCache){
-          confirmed = true;
-          if(--waiting===0){ clearTimeout(timer); if(myId) setStatus(""); }
-        }
-        render();
-      }, fail);
-    };
-    ["planners","clients","settlements"].forEach(c=>watch(c, docs=>{ S[c] = docs.map(x=>({id:x.id, ...x.data()})); }));
-    watch("entries", docs=>{
-      legacy.splice(0, legacy.length, ...docs.map(x=>({id:x.id, ...x.data(), _col:"entries", _uid:""})));
-      rebuildEntries();
-    });
-    const subs = {};
-    watch("logs", docs=>{
-      docs.forEach(x=>{
-        const uid = x.id;
-        if(subs[uid]) return;
-        subs[uid] = true;
-        db.collection(`logs/${uid}/items`).onSnapshot(s2=>{
-          byUser[uid] = s2.docs.filter(y=>y.exists).map(y=>({id:y.id, ...y.data(), _col:`logs/${uid}/items`, _uid:uid}));
-          rebuildEntries();
-          render();
-        }, fail);
-      });
-    });
-  })();
+  } else {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    document.body.classList.add("locked");
+    render();
+    sb.auth.onAuthStateChange((_ev, session) => { setTimeout(()=>applySession(session), 0); });
+    // 다른 사람이 고치면 자동으로 다시 불러오기
+    sb.channel("all-changes")
+      .on("postgres_changes", {event:"*", schema:"public"}, () => { if(started) reloadSoon(); })
+      .subscribe();
+    document.addEventListener("visibilitychange", () => { if(!document.hidden && started) reloadSoon(); });
+  }
 })();
 </script>
 </body>
